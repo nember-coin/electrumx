@@ -158,12 +158,14 @@ async def run(args):
     async with connect_rs(args.electrum, args.ssl_port, ssl=ctx) as s:
         await s.send_request('server.version', ['nember-e2e', '1.4'])
         t = await s.send_request('blockchain.headers.subscribe', [])
-        check(t['height'] == height, 'SSL port answers')
+        # A new block may arrive during the test, so accept any height up to the node's tip.
+        check(height <= t['height'] <= node('getblockcount'), 'SSL port answers')
 
     async with connect_ws(f'wss://{args.electrum}:{args.wss_port}', ssl=ctx) as s:
         await s.send_request('server.version', ['nember-e2e', '1.4'])
         t = await s.send_request('blockchain.headers.subscribe', [])
-        check(t['height'] == height, 'WSS port answers')
+        # A new block may arrive during the test, so accept any height up to the node's tip.
+        check(height <= t['height'] <= node('getblockcount'), 'WSS port answers')
 
     print(f'\n{len(FAILURES)} failures')
     return 1 if FAILURES else 0
