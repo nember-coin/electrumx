@@ -3076,6 +3076,7 @@ class Nember(Ravencoin):
     block is an 80-byte X16R header; it is checked against its exact bytes
     instead of adding an X16R module for that one header.
     '''
+    DAEMON = daemon.NemberDaemon
     NAME = "Nember"
     SHORTNAME = "NEMB"
     NET = "mainnet"

@@ -104,16 +104,26 @@ async def run(args):
                 break
         for addr in sorted(addresses)[:6]:
             sh = scripthash(addr)
+            # The main network is live: transactions may wait in the mempool. Confirmed
+            # data is compared with the address index, mempool data with getaddressmempool.
             bal = await s.send_request('blockchain.scripthash.get_balance', [sh])
             want = node('getaddressbalance', {'addresses': [addr]})
-            check(bal['confirmed'] + bal['unconfirmed'] == want['balance'],
+            pool = node('getaddressmempool', {'addresses': [addr]})
+            check(bal['confirmed'] == want['balance']
+                  and bal['unconfirmed'] == sum(e['satoshis'] for e in pool),
                   f'balance {addr} {bal} == node {want["balance"]}')
             hist = await s.send_request('blockchain.scripthash.get_history', [sh])
-            want_txids = set(node('getaddresstxids', {'addresses': [addr]}))
-            check({h['tx_hash'] for h in hist} == want_txids,
+            check({h['tx_hash'] for h in hist if h['height'] > 0}
+                  == set(node('getaddresstxids', {'addresses': [addr]}))
+                  and {h['tx_hash'] for h in hist if h['height'] <= 0} == {e['txid'] for e in pool},
                   f'history {addr}: {len(hist)} txs')
+            spent = {(e['prevtxid'], e['prevout']) for e in pool if 'prevtxid' in e}
             utxos = await s.send_request('blockchain.scripthash.listunspent', [sh])
-            check(sum(u['value'] for u in utxos) == want['balance'], f'utxos {addr}')
+            want_utxos = sorted((u['txid'], u['outputIndex'], u['satoshis'])
+                                for u in node('getaddressutxos', {'addresses': [addr]})
+                                if (u['txid'], u['outputIndex']) not in spent)
+            check(sorted((u['tx_hash'], u['tx_pos'], u['value']) for u in utxos if u['height'] > 0)
+                  == want_utxos, f'utxos {addr}')
 
         # A transaction and its merkle proof.
         blk = node('getblock', node('getblockhash', height), 1)
@@ -154,6 +164,15 @@ async def run(args):
             check(False, 'invalid broadcast refused')
         except RPCError:
             check(True, 'invalid broadcast refused')
+
+    # Protocol 1.6, which the Nember wallet uses: relayfee is replaced by mempool.get_info.
+    async with connect_rs(args.electrum, args.tcp_port) as s:
+        ver = await s.send_request('server.version', ['nember-e2e', ['1.6', '1.6']])
+        check(ver[1] == '1.6', f'protocol 1.6 negotiated {ver}')
+        info = await s.send_request('mempool.get_info', [])
+        relay = node('getnetworkinfo')['relayfee']
+        check(info['minrelaytxfee'] == relay and info['mempoolminfee'] >= relay,
+              f'mempool.get_info {info}')
 
     async with connect_rs(args.electrum, args.ssl_port, ssl=ctx) as s:
         await s.send_request('server.version', ['nember-e2e', '1.4'])

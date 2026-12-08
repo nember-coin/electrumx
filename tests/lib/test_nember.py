@@ -101,3 +101,29 @@ def test_addresses():
     assert test_address[0] == 'T'
     with pytest.raises(CoinError):
         Nember.pay_to_address_script(test_address)  # a testnet address is not valid on mainnet
+
+
+def test_mempool_info_from_nember_node():
+    # Protocol 1.6 mempool.get_info. Nember's getmempoolinfo lacks minrelaytxfee and
+    # incrementalrelayfee; they come from getnetworkinfo (replies as given by 4.8.5).
+    import asyncio
+    from electrumx.server.daemon import NemberDaemon
+
+    assert Nember.DAEMON is NemberDaemon and NemberTestnet.DAEMON is NemberDaemon
+    d = NemberDaemon.__new__(NemberDaemon)
+
+    async def getmempoolinfo():
+        return {'size': 0, 'bytes': 0, 'usage': 64, 'maxmempool': 300000000, 'mempoolminfee': 0.0}
+
+    async def getnetworkinfo():
+        return {'relayfee': 0.01, 'incrementalfee': 0.00001}
+
+    d.getmempoolinfo, d.getnetworkinfo = getmempoolinfo, getnetworkinfo
+    assert asyncio.run(d.mempool_info()) == {
+        'mempoolminfee': 0.01, 'minrelaytxfee': 0.01, 'incrementalrelayfee': 0.00001}
+
+    async def full_mempool():
+        return {'mempoolminfee': 0.05}
+
+    d.getmempoolinfo = full_mempool
+    assert asyncio.run(d.mempool_info())['mempoolminfee'] == 0.05

@@ -443,6 +443,21 @@ class FakeEstimateFeeDaemon(Daemon):
         return self.coin.RELAY_FEE
 
 
+class NemberDaemon(Daemon):
+    """Nember (Ravencoin 4.x based) has no minrelaytxfee or incrementalrelayfee
+    in getmempoolinfo; they are relayfee and incrementalfee in getnetworkinfo."""
+
+    async def mempool_info(self) -> dict[str, float]:
+        mempool_info = await self.getmempoolinfo()
+        network_info = await self.getnetworkinfo()
+        relayfee = network_info['relayfee']
+        return {
+            'mempoolminfee': max(mempool_info['mempoolminfee'], relayfee),
+            'minrelaytxfee': relayfee,
+            'incrementalrelayfee': network_info['incrementalfee'],
+        }
+
+
 class LegacyRPCDaemon(Daemon):
     '''Handles connections to a daemon at the given URL.
 
