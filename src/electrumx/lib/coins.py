@@ -3067,6 +3067,79 @@ class RavencoinTestnet(Ravencoin):
     ]
 
 
+class Nember(Ravencoin):
+    '''Nember (NEMB): a Ravencoin fork that mines with EmberPow from block 1.
+
+    EmberPow is KawPow with its own Keccak padding words ("NEMBER-EMBERPOW"),
+    seed, epoch length and a fixed DAG. Only the padding words enter the light
+    hash computed here, which the emberpow package provides. The genesis
+    block is an 80-byte X16R header; it is checked against its exact bytes
+    instead of adding an X16R module for that one header.
+    '''
+    NAME = "Nember"
+    SHORTNAME = "NEMB"
+    NET = "mainnet"
+    P2PKH_VERBYTE = bytes.fromhex("35")
+    P2SH_VERBYTES = (bytes.fromhex("5C"),)
+    WIF_BYTE = bytes.fromhex("96")
+    GENESIS_HASH = ('00000010b16f7627ed7a7f1459fbffb8'
+                    '4426f4aa49f04950940e400309fa2aa1')
+    GENESIS_HEADER = ('04000000000000000000000000000000'
+                      '00000000000000000000000000000000'
+                      '000000001c927e6884c9a55afab02f3e'
+                      '5271ba45d22990abafd46537bdf6f569'
+                      '7a01e860904e106bffff001e0522a800')
+    X16RV2_ACTIVATION_TIME = 0xFFFFFFFF  # Nember never used X16Rv2
+    KAWPOW_ACTIVATION_TIME = 1796230801  # genesis time + 1
+    KAWPOW_ACTIVATION_HEIGHT = 1  # block 1 is the first 120-byte header
+    TX_COUNT = 9719
+    TX_COUNT_HEIGHT = 9621
+    TX_PER_BLOCK = 1
+    RPC_PORT = 6361
+    REORG_LIMIT = 100  # the node itself refuses reorganisations deeper than 60
+    PEERS = [
+    ]
+
+    @classmethod
+    def header_hash_rev(cls, header):
+        '''Given a header return the hash.'''
+        timestamp = util.unpack_le_uint32_from(header, 68)[0]
+        if timestamp >= cls.KAWPOW_ACTIVATION_TIME:
+            if len(header) != cls.KAWPOW_HEADER_SIZE:
+                raise CoinError(f'EmberPow header has {len(header)} bytes, '
+                                f'expected {cls.KAWPOW_HEADER_SIZE}')
+            import emberpow
+            nNonce64 = util.unpack_le_uint64_from(header, 80)[0]
+            mix_hash = header[88:120][::-1]
+            header_hash = double_sha256(header[:80])[::-1]
+            return emberpow.light_verify(header_hash, mix_hash, nNonce64)[::-1]
+        if header.hex() == cls.GENESIS_HEADER:
+            return hex_str_to_hash(cls.GENESIS_HASH)
+        raise CoinError('header before EmberPow activation is not the genesis block')
+
+
+class NemberTestnet(Nember):
+    NET = "testnet"
+    P2PKH_VERBYTE = bytes.fromhex("41")
+    P2SH_VERBYTES = (bytes.fromhex("7F"),)
+    WIF_BYTE = bytes.fromhex("C1")
+    GENESIS_HASH = ('00000074ff21c81acbf69c542b1c7168'
+                    'c983973c9c540d1d65582ce431345772')
+    GENESIS_HEADER = ('04000000000000000000000000000000'
+                      '00000000000000000000000000000000'
+                      '000000000abc962e97bdfa0795eb441f'
+                      '2832fa5ab2cda53cc381280dcdb5ea08'
+                      '320cc1f900c8086bffff001e00350d00')
+    KAWPOW_ACTIVATION_TIME = 1795737601
+    TX_COUNT = 1
+    TX_COUNT_HEIGHT = 1
+    TX_PER_BLOCK = 1
+    RPC_PORT = 16361
+    PEER_DEFAULT_PORTS = {'t': '50003', 's': '50004'}
+    PEERS = [
+    ]
+
+
 class Bolivarcoin(Coin):
     NAME = "Bolivarcoin"
     SHORTNAME = "BOLI"
