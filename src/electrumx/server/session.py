@@ -2021,10 +2021,13 @@ class ElectrumX(SessionBase):
             last_height = start_height + count - 1
             result.update(await self._merkle_proof(cp_height, last_height))
 
+        # Offsets are relative to start_height: header sizes can differ by
+        # height (e.g. Ravencoin and Nember: 80-byte genesis, 120 after).
+        base = self.db.header_offset(start_height)
         cursor = 0
-        height = 0
+        height = start_height
         while cursor < len(headers):
-            next_cursor = self.db.header_offset(height + 1)
+            next_cursor = self.db.header_offset(height + 1) - base
             header = headers[cursor:next_cursor]
             result['headers'].append(header.hex())
             cursor = next_cursor

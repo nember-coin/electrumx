@@ -173,6 +173,11 @@ async def run(args):
         relay = node('getnetworkinfo')['relayfee']
         check(info['minrelaytxfee'] == relay and info['mempoolminfee'] >= relay,
               f'mempool.get_info {info}')
+        # 1.6 returns headers as a list: each entry must be exactly one header.
+        for start, count in ((0, 3), (1, 3), (7499, 3)):
+            r = await s.send_request('blockchain.block.headers', [start, count])
+            want = [node('getblockheader', node('getblockhash', h), False) for h in range(start, start + count)]
+            check(r['headers'] == want, f'1.6 headers list from {start}')
 
     async with connect_rs(args.electrum, args.ssl_port, ssl=ctx) as s:
         await s.send_request('server.version', ['nember-e2e', '1.4'])
