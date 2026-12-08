@@ -1,0 +1,50 @@
+# ElectrumX for Nember (NEMB), with LevelDB and the emberpow light hash.
+#
+# Build from a folder that holds both source trees side by side:
+#   electrumx/     this repository (branch with the Nember coin)
+#   emberpow-py/   https://github.com/nember-coin/emberpow-py
+#   docker build -f electrumx/contrib/nember/Dockerfile -t nember-electrumx .
+#
+# Run (example): the node needs txindex=1 and an RPC user for ElectrumX.
+#   docker run -d -v electrumx-db:/var/lib/electrumx -v /path/to/tls:/tls:ro \
+#     -e DAEMON_URL=http://electrumx:PASSWORD@node:6361/ \
+#     -e SERVICES=ssl://:50002,wss://:50004 -p 50002:50002 -p 50004:50004 nember-electrumx
+
+FROM python:3.14-trixie@sha256:3c38ffc2e3964fa70b617e37f659fbfe6efc6bc6cebf3d5124afb6a7415d9163 AS builder
+RUN apt-get update \
+    && apt-get -y --no-install-recommends install build-essential libleveldb-dev pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /usr/src/app
+COPY emberpow-py /usr/src/emberpow-py
+COPY electrumx /usr/src/electrumx
+RUN python -m venv venv \
+    && venv/bin/pip install --no-cache-dir /usr/src/emberpow-py "/usr/src/electrumx[leveldb]" \
+    && venv/bin/python -c "import emberpow; assert emberpow.IMPLEMENTATION == 'c'"
+
+FROM python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+RUN apt-get update && apt-get -y --no-install-recommends install libleveldb1d \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 1000 --home /var/lib/electrumx electrumx \
+    && mkdir -p /var/lib/electrumx && chown electrumx /var/lib/electrumx
+COPY --from=builder /usr/src/app /usr/src/app
+
+ENV COIN=Nember
+ENV NET=mainnet
+ENV DB_ENGINE=leveldb
+ENV DB_DIRECTORY=/var/lib/electrumx
+ENV SERVICES=ssl://:50002,wss://:50004
+ENV SSL_CERTFILE=/tls/fullchain.pem
+ENV SSL_KEYFILE=/tls/privkey.pem
+# No peer discovery: clients get the server list from the wallet itself.
+ENV PEER_DISCOVERY=off
+ENV PEER_ANNOUNCE=
+# Privacy: no client IP addresses in the logs.
+ENV ANON_LOGS=yes
+# The server never shows a custom banner; wallets must not trust server text.
+ENV DONATION_ADDRESS=
+ENV LOG_LEVEL=info
+
+USER electrumx
+VOLUME /var/lib/electrumx
+EXPOSE 50002 50004
+CMD ["/usr/src/app/venv/bin/electrumx_server"]

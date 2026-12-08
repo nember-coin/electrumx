@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Nember developers
+# Licensed under the MIT License, like the rest of ElectrumX.
+'''End-to-end test of a Nember ElectrumX server against its own node.
+
+Every answer of the server is compared with the node's RPC answer for the
+same question. Run it where both are reachable, for example inside the
+ElectrumX container:
+
+  python e2e_test.py --electrum HOST --node-url http://user:pass@node:6361/
+
+It exits with status 1 on the first difference.
+'''
+
+import argparse
+import asyncio
+import hashlib
+import json
+import ssl
+import sys
+import urllib.request
+
+from aiorpcx import connect_rs, connect_ws, RPCError
+
+from electrumx.lib.coins import Nember
+from electrumx.lib.hash import Base58
+
+FAILURES = []
+
+
+def check(cond, what):
+    print(('ok    ' if cond else 'FAIL  ') + what)
+    if not cond:
+        FAILURES.append(what)
+
+
+class Node:
+    def __init__(self, url):
+        self.url = url
+
+    def __call__(self, method, *params):
+        body = json.dumps({'id': 1, 'method': method, 'params': list(params)}).encode()
+        req = urllib.request.Request(self.url, body, {'Content-Type': 'application/json'})
+        pw_mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+        parts = urllib.parse.urlsplit(self.url)
+        pw_mgr.add_password(None, f'{parts.scheme}://{parts.hostname}:{parts.port}/',
+                            parts.username, parts.password)
+        opener = urllib.request.build_opener(urllib.request.HTTPBasicAuthHandler(pw_mgr))
+        url = f'{parts.scheme}://{parts.hostname}:{parts.port}/'
+        req = urllib.request.Request(url, body, {'Content-Type': 'application/json'})
+        with opener.open(req, timeout=60) as r:
+            reply = json.load(r)
+        if reply.get('error'):
+            raise RuntimeError(reply['error'])
+        return reply['result']
+
+
+def scripthash(address):
+    script = Nember.pay_to_address_script(address)
+    return hashlib.sha256(script).digest()[::-1].hex()
+
+
+async def run(args):
+    node = Node(args.node_url)
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE  # local test: self-signed certificate
+
+    async with connect_rs(args.electrum, args.tcp_port) as s:
+        ver = await s.send_request('server.version', ['nember-e2e', '1.4'])
+        check(ver[1] == '1.4', f'server.version {ver}')
+
+        # Wait until the server has every block of the node.
+        for _ in range(600):
+            tip = await s.send_request('blockchain.headers.subscribe', [])
+            if tip['height'] == node('getblockcount') and tip['height'] > 0:
+                break
+            await asyncio.sleep(2)
+        height = node('getblockcount')
+        check(tip['height'] == height, f'tip height {tip["height"]} == node {height}')
+        check(tip['hex'] == node('getblockheader', node('getblockhash', height), False),
+              'tip header == node header')
+
+        for h in sorted({0, 1, 2, 7499, 7500, 7501, height - 1, height}):
+            if h > height:
+                continue
+            got = await s.send_request('blockchain.block.header', [h])
+            want = node('getblockheader', node('getblockhash', h), False)
+            check(got == want, f'header {h}')
+
+        chunk = await s.send_request('blockchain.block.headers', [0, 10])
+        want = ''.join(node('getblockheader', node('getblockhash', h), False) for h in range(10))
+        check(chunk['count'] == 10 and chunk['hex'] == want, 'headers 0..9 (80 + 9 x 120 bytes)')
+
+        # Balances and histories of addresses with coins, from the node's address index.
+        block1 = node('getblock', node('getblockhash', 1), 2)
+        addresses = {block1['tx'][0]['vout'][0]['scriptPubKey']['addresses'][0]}
+        for h in range(height, max(height - 300, 1), -1):
+            blk = node('getblock', node('getblockhash', h), 2)
+            if len(blk['tx']) > 1:
+                for tx in blk['tx'][1:]:
+                    for vout in tx['vout']:
+                        addresses.update(vout['scriptPubKey'].get('addresses', []))
+                break
+        for addr in sorted(addresses)[:6]:
+            sh = scripthash(addr)
+            bal = await s.send_request('blockchain.scripthash.get_balance', [sh])
+            want = node('getaddressbalance', {'addresses': [addr]})
+            check(bal['confirmed'] + bal['unconfirmed'] == want['balance'],
+                  f'balance {addr} {bal} == node {want["balance"]}')
+            hist = await s.send_request('blockchain.scripthash.get_history', [sh])
+            want_txids = set(node('getaddresstxids', {'addresses': [addr]}))
+            check({h['tx_hash'] for h in hist} == want_txids,
+                  f'history {addr}: {len(hist)} txs')
+            utxos = await s.send_request('blockchain.scripthash.listunspent', [sh])
+            check(sum(u['value'] for u in utxos) == want['balance'], f'utxos {addr}')
+
+        # A transaction and its merkle proof.
+        blk = node('getblock', node('getblockhash', height), 1)
+        txid = blk['tx'][-1]
+        raw = await s.send_request('blockchain.transaction.get', [txid])
+        check(raw == node('getrawtransaction', txid), f'transaction {txid[:16]}')
+        proof = await s.send_request('blockchain.transaction.get_merkle', [txid, height])
+        h = bytes.fromhex(txid)[::-1]
+        pos = proof['pos']
+        for branch in proof['merkle']:
+            b = bytes.fromhex(branch)[::-1]
+            pair = b + h if pos & 1 else h + b
+            h = hashlib.sha256(hashlib.sha256(pair).digest()).digest()
+            pos >>= 1
+        check(h[::-1].hex() == blk['merkleroot'], 'merkle proof gives the block merkle root')
+
+        relay = await s.send_request('blockchain.relayfee', [])
+        check(relay > 0, f'relayfee {relay}')
+        fee = await s.send_request('blockchain.estimatefee', [6])
+        check(isinstance(fee, (int, float)), f'estimatefee {fee}')
+
+        banner = await s.send_request('server.banner', [])
+        check('<' not in banner, f'banner has no markup: {banner[:60]!r}')
+        donation = await s.send_request('server.donation_address', [])
+        check(donation == '', 'no donation address')
+        peers = await s.send_request('server.peers.subscribe', [])
+        check(peers == [], 'no peers announced')
+
+        try:
+            await s.send_request('blockchain.scripthash.get_balance', ['zz'])
+            check(False, 'bad scripthash is refused')
+        except RPCError:
+            check(True, 'bad scripthash is refused')
+
+        # Sending: an invalid transaction must be refused with an error, not crash.
+        try:
+            await s.send_request('blockchain.transaction.broadcast', ['00'])
+            check(False, 'invalid broadcast refused')
+        except RPCError:
+            check(True, 'invalid broadcast refused')
+
+    async with connect_rs(args.electrum, args.ssl_port, ssl=ctx) as s:
+        await s.send_request('server.version', ['nember-e2e', '1.4'])
+        t = await s.send_request('blockchain.headers.subscribe', [])
+        check(t['height'] == height, 'SSL port answers')
+
+    async with connect_ws(f'wss://{args.electrum}:{args.wss_port}', ssl=ctx) as s:
+        await s.send_request('server.version', ['nember-e2e', '1.4'])
+        t = await s.send_request('blockchain.headers.subscribe', [])
+        check(t['height'] == height, 'WSS port answers')
+
+    print(f'\n{len(FAILURES)} failures')
+    return 1 if FAILURES else 0
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--electrum', default='localhost')
+    p.add_argument('--tcp-port', type=int, default=50001)
+    p.add_argument('--ssl-port', type=int, default=50002)
+    p.add_argument('--wss-port', type=int, default=50004)
+    p.add_argument('--node-url', required=True)
+    sys.exit(asyncio.run(run(p.parse_args())))
+
+
+if __name__ == '__main__':
+    main()

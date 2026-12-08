@@ -52,11 +52,21 @@ def test_tampered_headers_do_not_match():
     for pos in (0, 40, 70, 76, 80, 100):  # version, merkle, time, height, nonce, mix
         bad = bytearray(header)
         bad[pos] ^= 1
-        try:
-            got = hash_to_hex_str(Nember.header_hash_rev(bytes(bad)))
-        except CoinError:
-            continue  # e.g. time moved before activation
-        assert got != row['hash']
+        if pos == 70:
+            # The top byte of nTime: flipping it moves the time far ahead, so
+            # the header still takes the EmberPow path and must not match.
+            assert Nember.header_hash_rev(bytes(bad))  # no CoinError
+        assert hash_to_hex_str(Nember.header_hash_rev(bytes(bad))) != row['hash']
+    # A time before activation with 120 bytes is not genesis: refused.
+    early = bytearray(header)
+    early[68:72] = (Nember.KAWPOW_ACTIVATION_TIME - 1).to_bytes(4, 'little')
+    with pytest.raises(CoinError):
+        Nember.header_hash_rev(bytes(early))
+
+
+def test_reorg_limit_exceeds_node_limit():
+    # Node: maxreorg 60 (chainparams); ElectrumX must keep undo data beyond it.
+    assert Nember.REORG_LIMIT >= 10 * 60
 
 
 def test_bad_headers_raise():

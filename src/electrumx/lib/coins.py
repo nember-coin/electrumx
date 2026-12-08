@@ -3096,7 +3096,10 @@ class Nember(Ravencoin):
     TX_COUNT_HEIGHT = 9621
     TX_PER_BLOCK = 1
     RPC_PORT = 6361
-    REORG_LIMIT = 100  # the node itself refuses reorganisations deeper than 60
+    # The node refuses reorganisations deeper than 60 blocks only while it has
+    # 4+ peers and a tip younger than 12 hours; otherwise any depth is allowed.
+    # Keep undo data for far more than 60 so ElectrumX never needs a resync.
+    REORG_LIMIT = 1000
     PEERS = [
     ]
 
