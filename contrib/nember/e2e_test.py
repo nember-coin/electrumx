@@ -114,12 +114,18 @@ async def run(args):
             sh = scripthash(addr)
             # The main network is live: transactions may wait in the mempool. Confirmed
             # data is compared with the address index, mempool data with getaddressmempool.
-            bal = await s.send_request('blockchain.scripthash.get_balance', [sh])
-            want = node('getaddressbalance', {'addresses': [addr]})
-            pool = node('getaddressmempool', {'addresses': [addr]})
-            check(bal['confirmed'] == want['balance']
-                  and bal['unconfirmed'] == sum(e['satoshis'] for e in pool),
-                  f'balance {addr} {bal} == node {want["balance"]}')
+            # ElectrumX polls the mempool every few seconds, so on a busy network the
+            # unconfirmed part may briefly lag the node: retry before calling it a failure.
+            for attempt in range(6):
+                bal = await s.send_request('blockchain.scripthash.get_balance', [sh])
+                want = node('getaddressbalance', {'addresses': [addr]})
+                pool = node('getaddressmempool', {'addresses': [addr]})
+                ok = (bal['confirmed'] == want['balance']
+                      and bal['unconfirmed'] == sum(e['satoshis'] for e in pool))
+                if ok:
+                    break
+                await asyncio.sleep(3)
+            check(ok, f'balance {addr} {bal} == node {want["balance"]}')
             hist = await s.send_request('blockchain.scripthash.get_history', [sh])
             check({h['tx_hash'] for h in hist if h['height'] > 0}
                   == set(node('getaddresstxids', {'addresses': [addr]}))
