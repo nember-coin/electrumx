@@ -450,12 +450,33 @@ class NemberDaemon(Daemon):
     async def mempool_info(self) -> dict[str, float]:
         mempool_info = await self.getmempoolinfo()
         network_info = await self.getnetworkinfo()
-        relayfee = network_info['relayfee']
+        try:
+            relayfee = network_info['relayfee']
+            mempoolminfee = mempool_info.get('mempoolminfee', relayfee)
+            incrementalfee = network_info.get('incrementalfee', relayfee)
+        except (KeyError, TypeError, AttributeError) as e:
+            raise DaemonError(f'unexpected fee info from the node: {e!r}') from None
         return {
-            'mempoolminfee': max(mempool_info['mempoolminfee'], relayfee),
+            'mempoolminfee': max(mempoolminfee, relayfee),
             'minrelaytxfee': relayfee,
-            'incrementalrelayfee': network_info['incrementalfee'],
+            'incrementalrelayfee': incrementalfee,
         }
+
+    async def check_daemon_indexes(self):
+        """The node has no getindexinfo RPC, so check txindex by fetching the
+        coinbase of block 1: without txindex the node cannot return a
+        transaction that is neither in its wallet nor in its mempool, and
+        blockchain.transaction.get would fail for every client."""
+        if await self.height() < 1:
+            return
+        block_hash = await self._send_single('getblockhash', (1, ))
+        block = await self._send_single('getblock', (block_hash, 1))
+        try:
+            await self._send_single('getrawtransaction', (block['tx'][0], 0))
+        except DaemonError as e:
+            raise RuntimeError(
+                'the Nember node must run with txindex=1 (set it in nember.conf '
+                f'and start the node once with -reindex): {e}') from None
 
 
 class LegacyRPCDaemon(Daemon):

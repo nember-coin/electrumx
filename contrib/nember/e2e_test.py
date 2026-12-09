@@ -7,12 +7,13 @@ Every answer of the server is compared with the node's RPC answer for the
 same question. Run it where both are reachable, for example inside the
 ElectrumX container:
 
-  python e2e_test.py --electrum HOST --node-url http://user:pass@node:6361/
+  python e2e_test.py --electrum HOST (NEMBER_NODE_URL=http://user:pass@node:6361/ in the environment)
 
 It exits with status 1 on the first difference.
 '''
 
 import argparse
+import os
 import asyncio
 import hashlib
 import json
@@ -201,8 +202,14 @@ def main():
     p.add_argument('--tcp-port', type=int, default=50001)
     p.add_argument('--ssl-port', type=int, default=50002)
     p.add_argument('--wss-port', type=int, default=50004)
-    p.add_argument('--node-url', required=True)
-    sys.exit(asyncio.run(run(p.parse_args())))
+    # The URL holds the RPC password, so it comes from the environment:
+    # a command-line argument would be visible to every user in ps.
+    p.add_argument('--node-url', default=os.environ.get('NEMBER_NODE_URL'),
+                   help='default: $NEMBER_NODE_URL')
+    args = p.parse_args()
+    if not args.node_url:
+        p.error('set NEMBER_NODE_URL')
+    sys.exit(asyncio.run(run(args)))
 
 
 if __name__ == '__main__':

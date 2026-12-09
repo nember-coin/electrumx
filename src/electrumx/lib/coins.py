@@ -50,7 +50,8 @@ import electrumx.server.block_processor as block_proc
 import electrumx.server.daemon as daemon
 from electrumx.server.session import (ElectrumX, DashElectrumX,
                                       SmartCashElectrumX, AuxPoWElectrumX,
-                                      NameIndexElectrumX, NameIndexAuxPoWElectrumX)
+                                      NameIndexElectrumX, NameIndexAuxPoWElectrumX,
+                                      NemberElectrumX)
 
 
 @dataclass(slots=True)
@@ -3077,6 +3078,7 @@ class Nember(Ravencoin):
     instead of adding an X16R module for that one header.
     '''
     DAEMON = daemon.NemberDaemon
+    SESSIONCLS = NemberElectrumX
     NAME = "Nember"
     SHORTNAME = "NEMB"
     NET = "mainnet"

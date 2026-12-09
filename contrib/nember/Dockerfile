@@ -6,7 +6,8 @@
 #   docker build -f electrumx/contrib/nember/Dockerfile -t nember-electrumx .
 #
 # Run (example): the node needs txindex=1 and an RPC user for ElectrumX.
-#   docker run -d -v electrumx-db:/var/lib/electrumx -v /path/to/tls:/tls:ro \
+#   docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges \
+#     -v electrumx-db:/var/lib/electrumx -v /path/to/tls:/tls:ro \
 #     -e DAEMON_URL=http://electrumx:PASSWORD@node:6361/ \
 #     -e SERVICES=ssl://:50002,wss://:50004 -p 50002:50002 -p 50004:50004 nember-electrumx
 
@@ -17,14 +18,23 @@ RUN apt-get update \
 WORKDIR /usr/src/app
 COPY emberpow-py /usr/src/emberpow-py
 COPY electrumx /usr/src/electrumx
+# Every third-party package is pinned by version and sha256 in
+# contrib/nember/*requirements.txt (made with pip-compile --generate-hashes),
+# and nothing is downloaded while our own two packages are built.
 RUN python -m venv venv \
-    && venv/bin/pip install --no-cache-dir /usr/src/emberpow-py "/usr/src/electrumx[leveldb]" \
+    && venv/bin/pip install --no-cache-dir --require-hashes \
+        -r /usr/src/electrumx/contrib/nember/build-requirements.txt \
+    && venv/bin/pip install --no-cache-dir --require-hashes --no-build-isolation \
+        -r /usr/src/electrumx/contrib/nember/requirements.txt \
+    && venv/bin/pip install --no-cache-dir --no-deps --no-build-isolation --no-index \
+        /usr/src/emberpow-py /usr/src/electrumx \
+    && venv/bin/pip check \
     && venv/bin/python -c "import emberpow; assert emberpow.IMPLEMENTATION == 'c'"
 
 FROM python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 RUN apt-get update && apt-get -y --no-install-recommends install libleveldb1d \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 1000 --home /var/lib/electrumx electrumx \
+    && useradd --system --uid 10001 --home /var/lib/electrumx electrumx \
     && mkdir -p /var/lib/electrumx && chown electrumx /var/lib/electrumx
 COPY --from=builder /usr/src/app /usr/src/app
 
@@ -43,6 +53,10 @@ ENV ANON_LOGS=yes
 # The server never shows a custom banner; wallets must not trust server text.
 ENV DONATION_ADDRESS=
 ENV LOG_LEVEL=info
+
+# Healthy once the SSL port answers (ElectrumX listens after its initial sync).
+HEALTHCHECK --interval=60s --timeout=10s --start-period=30m --retries=3 \
+    CMD ["/usr/src/app/venv/bin/python", "-c", "import socket; socket.create_connection(('127.0.0.1', 50002), 5).close()"]
 
 USER electrumx
 VOLUME /var/lib/electrumx

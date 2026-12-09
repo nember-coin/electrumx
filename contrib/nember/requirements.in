@@ -1,0 +1,3 @@
+aiorpcx[ws]>=0.25.0,<0.26
+aiohttp>=3.3,<4
+plyvel

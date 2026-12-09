@@ -2488,6 +2488,18 @@ class LocalRPC(SessionBase):
 ######################################################################
 
 
+class NemberElectrumX(ElectrumX):
+    '''Nember nodes (Ravencoin 4.x based) have no gettxspendingprevout or
+    submitpackage RPC. Protocol 1.7 needs the first for blockchain.outpoint.*,
+    so stop at 1.6 and drop the package broadcast, which would always fail.'''
+
+    PROTOCOL_MAX = (1, 6, 0)
+
+    def set_request_handlers(self, ptuple):
+        super().set_request_handlers(ptuple)
+        self.request_handlers.pop('blockchain.transaction.broadcast_package', None)
+
+
 class DashElectrumX(ElectrumX):
     '''A TCP server that handles incoming Electrum Dash connections.'''
 

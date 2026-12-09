@@ -9,6 +9,7 @@
       send a raw transaction through ElectrumX; print the txid
 """
 import argparse
+import os
 import asyncio
 import hashlib
 import json
@@ -114,10 +115,15 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--electrum', default='localhost')
     p.add_argument('--port', type=int, default=50001)
-    p.add_argument('--node-url', required=True)
+    # The URL holds the RPC password, so it comes from the environment:
+    # a command-line argument would be visible to every user in ps.
+    p.add_argument('--node-url', default=os.environ.get('NEMBER_NODE_URL'),
+                   help='default: $NEMBER_NODE_URL')
     p.add_argument('cmd', choices=['check', 'broadcast'])
     p.add_argument('items', nargs='+')
     args = p.parse_args()
+    if not args.node_url:
+        p.error('set NEMBER_NODE_URL')
     sys.exit(asyncio.run(run(args)))
 
 
