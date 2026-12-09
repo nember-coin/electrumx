@@ -11,7 +11,7 @@
 #     -e DAEMON_URL=http://electrumx:PASSWORD@node:6361/ \
 #     -e SERVICES=ssl://:50002,wss://:50004 -p 50002:50002 -p 50004:50004 nember-electrumx
 
-FROM python:3.14-trixie@sha256:3c38ffc2e3964fa70b617e37f659fbfe6efc6bc6cebf3d5124afb6a7415d9163 AS builder
+FROM python:3.14-trixie@sha256:66092eb6ee511638a8923191cfb9e508740ab7c40c2b38e34e00d3b890ff2947 AS builder
 RUN apt-get update \
     && apt-get -y --no-install-recommends install build-essential libleveldb-dev pkg-config \
     && rm -rf /var/lib/apt/lists/*
@@ -31,8 +31,11 @@ RUN python -m venv venv \
     && venv/bin/pip check \
     && venv/bin/python -c "import emberpow; assert emberpow.IMPLEMENTATION == 'c'"
 
-FROM python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
-RUN apt-get update && apt-get -y --no-install-recommends install libleveldb1d \
+# Base images are pinned by digest; the runtime stage also takes Debian
+# security updates released after the base image was built.
+FROM python:3.14-slim-trixie@sha256:38252129834048ebaf378a26f982717f92dc6328708291e8638eb3d9c5940e58
+RUN apt-get update && apt-get -y upgrade \
+    && apt-get -y --no-install-recommends install libleveldb1d \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home /var/lib/electrumx electrumx \
     && mkdir -p /var/lib/electrumx && chown electrumx /var/lib/electrumx
