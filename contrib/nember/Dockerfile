@@ -5,11 +5,9 @@
 #   emberpow-py/   https://github.com/nember-coin/emberpow-py
 #   docker build -f electrumx/contrib/nember/Dockerfile -t nember-electrumx .
 #
-# Run (example): the node needs txindex=1 and an RPC user for ElectrumX.
-#   docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges \
-#     -v electrumx-db:/var/lib/electrumx -v /path/to/tls:/tls:ro \
-#     -e DAEMON_URL=http://electrumx:PASSWORD@node:6361/ \
-#     -e SERVICES=ssl://:50002,wss://:50004 -p 50002:50002 -p 50004:50004 nember-electrumx
+# Run: see contrib/nember/README.md. The node needs txindex=1 and an RPC user
+# for ElectrumX. DAEMON_URL holds the RPC password: pass it with a chmod 600
+# --env-file, never on the command line.
 
 FROM python:3.14-trixie@sha256:66092eb6ee511638a8923191cfb9e508740ab7c40c2b38e34e00d3b890ff2947 AS builder
 RUN apt-get update \

@@ -47,23 +47,37 @@ applied while the image is built. The server runs as an unprivileged user.
 
 ## Run it
 
-The node needs:
+The node (here at `192.168.1.10`) needs, in `nember.conf`:
 
 ```ini
 txindex=1
 server=1
-rpcauth=electrumx:SALT$HASH # Bitcoin Core's share/rpcauth/rpcauth.py makes this line
-rpcallowip=192.168.1.10    # only the ElectrumX host or a private Docker network
+# RPC user for ElectrumX; the node's share/rpcuser/rpcuser.py makes this line
+rpcauth=electrumx:SALT$HASH
+# listen only on the private address, accept only the ElectrumX host
+rpcbind=192.168.1.10
+rpcallowip=192.168.1.20
 ```
 
-Never expose the node's RPC port (6361) to the internet. Then:
+Never expose the node's RPC port (6361) to the internet: without `rpcbind`
+the node listens on every interface, so set it and also block 6361 in the
+firewall.
+
+Keep the RPC password off the command line and out of the shell history:
+write it with an editor into a file `electrumx.env`, then `chmod 600 electrumx.env`.
+The file holds one line:
+
+```ini
+DAEMON_URL=http://electrumx:PASSWORD@192.168.1.10:6361/
+```
+
+Then start the server:
 
 ```sh
 docker run -d --name electrumx --read-only --cap-drop ALL \
   --security-opt no-new-privileges --memory 768m --cpus 1 \
   -v electrumx-db:/var/lib/electrumx -v /path/to/tls:/tls:ro \
-  -e DAEMON_URL=http://electrumx:PASSWORD@192.168.1.10:6361/ \
-  -e SERVICES=ssl://:50002,wss://:50004 \
+  --env-file electrumx.env -e SERVICES=ssl://:50002,wss://:50004 \
   -p 50002:50002 -p 50004:50004 nember-electrumx
 ```
 
@@ -75,12 +89,16 @@ A full sync from block 0 takes a few minutes.
 
 - Unit tests: `pytest tests` (upstream tests plus
   `tests/lib/test_nember.py`, `tests/server/test_nember_server.py` and
-  `tests/server/test_headers_array.py`).
+  `tests/server/test_headers_array.py`). Tests of some other coins need
+  their own hash modules (blake256, groestlcoin_hash, pycryptodomex), which
+  the Nember image does not install.
 - `contrib/nember/e2e_test.py`: compares every answer of a running server
   with its own node (headers, balances, history, unspent outputs, mempool,
-  fees, SSL and WSS). The balance checks use the node's address index
-  (`addressindex=1`). The node URL comes from `NEMBER_NODE_URL`, never from
-  the command line.
+  fees, SSL and WSS). It needs a node with `addressindex=1`, because it uses
+  the node's address index as the reference. The node URL comes from
+  `NEMBER_NODE_URL`, never from the command line. Use `--ssl-only` for a
+  server without the plain TCP port, for example
+  `python e2e_test.py --electrum electrum.example.org --ssl-only`.
 - `contrib/nember/tn_check.py`: testnet helper for send and reorg tests.
 
 ## Licence
