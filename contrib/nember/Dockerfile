@@ -54,10 +54,13 @@ ENV ANON_LOGS=yes
 ENV DONATION_ADDRESS=
 ENV LOG_LEVEL=info
 
-# Healthy once the SSL port answers (ElectrumX listens after its initial sync).
+# Healthy once the first client port in SERVICES answers (ElectrumX listens
+# only after its initial sync).
 HEALTHCHECK --interval=60s --timeout=10s --start-period=30m --retries=3 \
-    CMD ["/usr/src/app/venv/bin/python", "-c", "import socket; socket.create_connection(('127.0.0.1', 50002), 5).close()"]
+    CMD ["/usr/src/app/venv/bin/python", "-c", "import os, socket; s = [x for x in os.environ['SERVICES'].split(',') if x.split('://')[0] in ('ssl', 'tcp', 'wss', 'ws')]; socket.create_connection(('127.0.0.1', int(s[0].rsplit(':', 1)[1])), 5).close()"]
 
+# Upgrading from an image that ran as uid 1000: before the first start run
+#   chown -R 10001 <db volume> <tls files>
 USER electrumx
 VOLUME /var/lib/electrumx
 EXPOSE 50002 50004

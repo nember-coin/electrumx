@@ -462,21 +462,25 @@ class NemberDaemon(Daemon):
             'incrementalrelayfee': incrementalfee,
         }
 
+    # The node's answer for an unknown txid tells whether txindex is on
+    # (src/rpc/rawtransaction.cpp in the node).
+    NO_TXINDEX_TEXT = 'Use -txindex'
+
     async def check_daemon_indexes(self):
-        """The node has no getindexinfo RPC, so check txindex by fetching the
-        coinbase of block 1: without txindex the node cannot return a
-        transaction that is neither in its wallet nor in its mempool, and
-        blockchain.transaction.get would fail for every client."""
-        if await self.height() < 1:
-            return
-        block_hash = await self._send_single('getblockhash', (1, ))
-        block = await self._send_single('getblock', (block_hash, 1))
+        """The node has no getindexinfo RPC, so ask for a transaction that
+        cannot exist and read the error: without txindex it says "No such
+        mempool transaction. Use -txindex ...", with it "No such mempool or
+        blockchain transaction". A real txid would not do: without txindex
+        the node still finds any transaction with an unspent output."""
         try:
-            await self._send_single('getrawtransaction', (block['tx'][0], 0))
+            await self._send_single('getrawtransaction', ('00' * 32, 0))
         except DaemonError as e:
-            raise RuntimeError(
-                'the Nember node must run with txindex=1 (set it in nember.conf '
-                f'and start the node once with -reindex): {e}') from None
+            if self.NO_TXINDEX_TEXT in str(e):
+                raise RuntimeError(
+                    'the Nember node must run with txindex=1 (set it in '
+                    'nember.conf and start the node once with -reindex)') from None
+            return
+        raise RuntimeError('the node returned a transaction with an all-zero txid')
 
 
 class LegacyRPCDaemon(Daemon):

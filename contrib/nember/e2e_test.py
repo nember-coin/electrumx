@@ -64,10 +64,17 @@ def scripthash(address):
 async def run(args):
     node = Node(args.node_url)
     ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE  # local test: self-signed certificate
+    if not args.verify_cert:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE  # local test: self-signed certificate
 
-    async with connect_rs(args.electrum, args.tcp_port) as s:
+    def main_conn():
+        # A public server has no plain TCP port: then every check uses SSL.
+        if args.ssl_only:
+            return connect_rs(args.electrum, args.ssl_port, ssl=ctx)
+        return connect_rs(args.electrum, args.tcp_port)
+
+    async with main_conn() as s:
         ver = await s.send_request('server.version', ['nember-e2e', '1.4'])
         check(ver[1] == '1.4', f'server.version {ver}')
 
@@ -167,7 +174,7 @@ async def run(args):
             check(True, 'invalid broadcast refused')
 
     # Protocol 1.6, which the Nember wallet uses: relayfee is replaced by mempool.get_info.
-    async with connect_rs(args.electrum, args.tcp_port) as s:
+    async with main_conn() as s:
         ver = await s.send_request('server.version', ['nember-e2e', ['1.6', '1.6']])
         check(ver[1] == '1.6', f'protocol 1.6 negotiated {ver}')
         info = await s.send_request('mempool.get_info', [])
@@ -202,6 +209,10 @@ def main():
     p.add_argument('--tcp-port', type=int, default=50001)
     p.add_argument('--ssl-port', type=int, default=50002)
     p.add_argument('--wss-port', type=int, default=50004)
+    p.add_argument('--ssl-only', action='store_true',
+                   help='no plain TCP port: run every check over SSL')
+    p.add_argument('--verify-cert', action='store_true',
+                   help='check the certificate and host name (public servers)')
     # The URL holds the RPC password, so it comes from the environment:
     # a command-line argument would be visible to every user in ps.
     p.add_argument('--node-url', default=os.environ.get('NEMBER_NODE_URL'),

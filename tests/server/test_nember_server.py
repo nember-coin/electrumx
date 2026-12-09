@@ -60,34 +60,32 @@ def nember_daemon(answers, height=100):
     return daemon
 
 
+# The node's exact answers (src/rpc/rawtransaction.cpp), code -5.
+WITH_TXINDEX = DaemonError({'code': -5, 'message': 'No such mempool or blockchain transaction'})
+WITHOUT_TXINDEX = DaemonError({'code': -5, 'message': 'No such mempool transaction. '
+                               'Use -txindex to enable blockchain transaction queries'})
+
+
 @pytest.mark.asyncio
 async def test_txindex_check_passes_with_txindex():
-    daemon = nember_daemon({
-        'getblockhash': 'aa' * 32,
-        'getblock': {'tx': ['bb' * 32]},
-        'getrawtransaction': '01000000',
-    })
+    daemon = nember_daemon({'getrawtransaction': WITH_TXINDEX})
     await daemon.check_daemon_indexes()
-    assert daemon._send_single.calls[-1] == ('getrawtransaction', ('bb' * 32, 0))
+    assert daemon._send_single.calls == [('getrawtransaction', ('00' * 32, 0))]
 
 
 @pytest.mark.asyncio
 async def test_txindex_check_fails_without_txindex():
-    daemon = nember_daemon({
-        'getblockhash': 'aa' * 32,
-        'getblock': {'tx': ['bb' * 32]},
-        'getrawtransaction': DaemonError({'code': -5, 'message': 'No such mempool transaction. '
-                                          'Use -txindex to enable blockchain transaction queries.'}),
-    })
+    daemon = nember_daemon({'getrawtransaction': WITHOUT_TXINDEX})
     with pytest.raises(RuntimeError, match='txindex=1'):
         await daemon.check_daemon_indexes()
 
 
 @pytest.mark.asyncio
-async def test_txindex_check_skipped_on_empty_chain():
-    daemon = nember_daemon({}, height=0)
-    await daemon.check_daemon_indexes()
-    assert daemon._send_single.calls == []
+async def test_txindex_check_works_on_empty_chain():
+    # No dependence on any block or UTXO: the same answer at height 0.
+    daemon = nember_daemon({'getrawtransaction': WITHOUT_TXINDEX}, height=0)
+    with pytest.raises(RuntimeError, match='txindex=1'):
+        await daemon.check_daemon_indexes()
 
 
 @pytest.mark.asyncio
