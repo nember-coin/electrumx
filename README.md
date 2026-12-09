@@ -1,5 +1,8 @@
 # ElectrumX - python electrum server
 
+> **This is the Nember (NEMB) branch.** It adds the Nember coin to ElectrumX.
+> See [`contrib/nember/README.md`](contrib/nember/README.md) for what changed and how to run it.
+
 ```
 Licence: MIT
 Original Author: Neil Booth
