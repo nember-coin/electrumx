@@ -338,6 +338,16 @@ raise them.
   to get a tx mined. Being able to obtain such a raw tx might be part of the security
   requirements of a protocol.)
 
+.. envvar:: PADDING_WAIT_MS
+
+  Nember addition. Replies on TCP and SSL connections are padded to uniform
+  sizes so that an observer of the encrypted traffic learns less about them.
+  A small reply may wait up to this many milliseconds to be sent together with
+  later replies. Upstream fixes this at :const:`1,000`, which is the default;
+  clients that send one request at a time then wait about a second for each
+  reply. A small value such as :const:`50` keeps the padding and removes most
+  of the wait.
+
 .. envvar:: COST_SOFT_LIMIT
 .. envvar:: COST_HARD_LIMIT
 .. envvar:: REQUEST_SLEEP

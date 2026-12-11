@@ -298,6 +298,10 @@ def test_REQUEST_SLEEP():
     assert_integer('REQUEST_SLEEP', 'request_sleep', 2500)
 
 
+def test_PADDING_WAIT_MS():
+    assert_integer('PADDING_WAIT_MS', 'padding_wait', 1000)
+
+
 def test_BANDWIDTH_UNIT_COST():
     assert_integer('BANDWIDTH_UNIT_COST', 'bw_unit_cost', 5000)
 

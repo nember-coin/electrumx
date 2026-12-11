@@ -834,12 +834,14 @@ class SessionManager:
             session_class.cost_sleep = self.env.request_sleep / 1000
             session_class.initial_concurrent = self.env.initial_concurrent
             session_class.processing_timeout = self.env.request_timeout
+            PaddedRSTransport.WAIT_FOR_BUFFER_GROWTH_SECONDS = self.env.padding_wait / 1000
 
             self.logger.info(f'max session count: {self.env.max_sessions:,d}')
             self.logger.info(f'session timeout: {self.env.session_timeout:,d} seconds')
             self.logger.info(f'session cost hard limit {self.env.cost_hard_limit:,d}')
             self.logger.info(f'session cost soft limit {self.env.cost_soft_limit:,d}')
             self.logger.info(f'bandwidth unit cost {self.env.bw_unit_cost:,d}')
+            self.logger.info(f'padding wait {self.env.padding_wait:,d}ms')
             self.logger.info(f'request sleep {self.env.request_sleep:,d}ms')
             self.logger.info(f'request timeout {self.env.request_timeout:,d}s')
             self.logger.info(f'initial concurrent {self.env.initial_concurrent:,d}')
