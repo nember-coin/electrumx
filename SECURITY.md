@@ -13,7 +13,9 @@ data, or let someone crash or overload the server, please report it
 **privately**, not in a public issue:
 
 - on GitHub, open this repository's **Security** tab and choose
-  **Report a vulnerability** (private vulnerability reporting).
+  **Report a vulnerability** (private vulnerability reporting);
+- without a GitHub account, write to `contact@nember.org`. Please say only
+  what the problem is about and leave the details for the reply.
 
 Problems in the node, wallet or network belong to the node repository:
 https://github.com/nember-coin/nember/security
