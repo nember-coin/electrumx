@@ -1,4 +1,3 @@
-<!-- Note: Our primary focus is supporting Bitcoin, and contributions in that regard are appreciated the most!
-Due to historical reasons, ElectrumX also has support for many altcoins. These will be kept as long as
-maintenance burden can be kept *at a minimum*. When adding a new altcoin, (1) add a unit test (see tests/blocks),
-and (2) make sure the CI tests pass. -->
+<!-- This is the Nember fork of ElectrumX. Please say what the change does, why, and how you tested it.
+Changes that are not specific to Nember are best proposed upstream: https://github.com/spesmilo/electrumx
+Report security problems privately, see SECURITY.md. -->
